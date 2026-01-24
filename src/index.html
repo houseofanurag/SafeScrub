@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Internal PII Scanner</title>
+    <style>
+        :root { --bank-blue: #004a99; --risk-red: #d9534f; }
+        body { font-family: -apple-system, sans-serif; background: #f5f7f9; padding: 20px; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        h2 { color: var(--bank-blue); border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        .upload-zone { border: 2px dashed #ccc; padding: 40px; text-align: center; border-radius: 8px; cursor: pointer; transition: 0.3s; }
+        .upload-zone:hover { border-color: var(--bank-blue); background: #f0f7ff; }
+        #results { margin-top: 20px; }
+        .finding { padding: 10px; margin: 5px 0; border-left: 4px solid var(--risk-red); background: #fff5f5; font-size: 14px; }
+        .finding b { color: var(--bank-blue); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>🛡️ Internal Data Risk Scanner</h2>
+        <p>Upload files locally to detect PII. No data leaves this machine.</p>
+        
+        <div class="upload-zone" onclick="document.getElementById('fileInput').click()">
+            Click to select or drag a file here
+            <input type="file" id="fileInput" hidden onchange="uploadFile()">
+        </div>
+
+        <div id="results"></div>
+    </div>
+
+    <script>
+        async function uploadFile() {
+            const fileInput = document.getElementById('fileInput');
+            const resultsDiv = document.getElementById('results');
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            resultsDiv.innerHTML = "Processing...";
+
+            const response = await fetch('/', { method: 'POST', body: formData });
+            const data = await response.json();
+
+            resultsDiv.innerHTML = `<h3>Found ${data.length} potential PII risks:</h3>`;
+            data.forEach(item => {
+                resultsDiv.innerHTML += `
+                    <div class="finding">
+                        <b>${item.type}:</b> Found text "${item.value}" <br>
+                        <i>Context: ...${item.context}...</i>
+                    </div>`;
+            });
+        }
+    </script>
+</body>
+</html>
