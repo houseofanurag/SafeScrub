@@ -1,0 +1,28 @@
+# --- Python Specific ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# --- Library Vendoring (IMPORTANT) ---
+# We ignore the contents of the lib folder to keep the repo light
+src/lib/
+
+# --- OS Specific ---
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+
+# --- Eclipse/IDE Specific ---
+.project
+.pydevproject
+.settings/
+.classpath
+bin/
+
+# --- Local Data/Logs ---
+*.log
+temp/

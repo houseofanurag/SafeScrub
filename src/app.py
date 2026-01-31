@@ -1,13 +1,19 @@
+import sys
+import os
 import http.server
 import socketserver
 import json
 import cgi
-import os
-import sys
 
-# Add current directory to path for detector import
-sys.path.append(os.path.dirname(__file__))
+# --- 1. SETUP LOCAL LIBRARY PATH (Vendoring) ---
+# Ensures pypdf and python-docx are found in src/lib
+base_dir = os.path.dirname(os.path.abspath(__file__))
+lib_path = os.path.join(base_dir, 'lib')
 
+if lib_path not in sys.path:
+    sys.path.insert(0, lib_path)
+
+# --- 2. FLEXIBLE INTERNAL IMPORT ---
 try:
     from detector import PIIDetector
 except ImportError:
@@ -22,9 +28,7 @@ class PIIHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-type", "text/html")
         self.end_headers()
         
-        base_path = os.path.dirname(__file__)
-        html_path = os.path.join(base_path, "index.html")
-        
+        html_path = os.path.join(base_dir, "index.html")
         try:
             with open(html_path, "rb") as f:
                 self.wfile.write(f.read())
@@ -32,11 +36,11 @@ class PIIHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b"Error: index.html not found.")
 
     def do_POST(self):
-        """Handle file uploads and prevent binary decoding crashes"""
+        """Handle file uploads for Text, PDF, and Word docs"""
         results = []
+        filename = "Unknown"
         try:
-            # We wrap the FieldStorage initialization. 
-            # If a PDF contains bytes that break UTF-8, this block catches it.
+            # Parse the multipart form data
             form = cgi.FieldStorage(
                 fp=self.rfile,
                 headers=self.headers,
@@ -46,45 +50,40 @@ class PIIHandler(http.server.BaseHTTPRequestHandler):
             if 'file' in form:
                 file_item = form['file']
                 filename = file_item.filename
-                
-                # Check extension BEFORE trying to read/decode
-                if filename.lower().endswith(('.pdf', '.png', '.jpg', '.zip', '.exe')):
-                    results = [{
-                        "type": "FILE_LIMITATION",
-                        "value": filename,
-                        "context": "PDF/Binary detected. Native scanning requires 'pypdf' library."
-                    }]
-                else:
-                    raw_data = file_item.file.read()
-                    try:
-                        content = raw_data.decode('utf-8')
-                    except UnicodeDecodeError:
-                        content = raw_data.decode('latin-1', errors='replace')
+                raw_data = file_item.file.read()
 
-                    detector = PIIDetector()
-                    results = detector.detect(content)
+                # Initialize detector and process
+                detector = PIIDetector()
+                
+                # Extract text using the logic now inside detector.py
+                content = detector.extract_text(raw_data, filename)
+                
+                # Run the Regex detection logic
+                results = detector.detect(content)
 
         except Exception as e:
-            # This consumes 'e' to avoid the 'unused variable' warning 
-            # and logs the specific error to your Eclipse console.
+            # Log technical details to terminal for debugging
             print(f"--- Technical Log: {type(e).__name__} ---")
             print(f"Details: {str(e)}")
             
             results = [{
                 "type": "SYSTEM_NOTICE",
-                "value": "Binary File Detected",
-                "context": "The scanner cannot process binary bytes (like those in PDFs) as text."
+                "value": "Scan Failed",
+                "context": f"Error processing {filename}: {str(e)}"
             }]
 
-        # Send JSON response
+        # Send JSON response back to the frontend
         self.send_response(200)
         self.send_header("Content-type", "application/json")
         self.end_headers()
         self.wfile.write(json.dumps(results).encode())
 
 if __name__ == "__main__":
+    # Allow restarting the server immediately without 'Address already in use' errors
     socketserver.TCPServer.allow_reuse_address = True
+    
     with socketserver.TCPServer(("127.0.0.1", PORT), PIIHandler) as httpd:
-        print(f"✅ Success! Banking PII Scanner is running.")
-        print(f"👉 Open browser to: http://127.0.0.1:{PORT}")
+        print(f"✅ Success! Local PII Scanner is active.")
+        print(f"👉 Supporting: .txt, .pdf, .docx, .csv, .json")
+        print(f"🔗 URL: http://127.0.0.1:{PORT}")
         httpd.serve_forever()
